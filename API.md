@@ -17,7 +17,7 @@ SELECT * FROM emp
 ```
 
 ```rust
-reader.table("emp").select(|t| t["*"]);
+reader.table("emp").select_all();
 ```
 
 ### 1.2 Retrieving a subset of rows from a table
