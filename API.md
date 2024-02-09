@@ -195,7 +195,7 @@ FROM emp
 ```rust
 reader
     .table("emp")
-    .select(|t| t["comm"].coalesce(0)) // make select return an iterable so no brackets are needed for only 1?
+    .select(|t| t["comm"].coalesce(0))
 ```
 
 ### 1.13 Searching for patterns
