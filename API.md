@@ -31,7 +31,7 @@ WHERE deptno = 10
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["deptno"].eq(10))
+    .filter(col("deptno").eq(10))
     .select_all();
 ```
 
@@ -47,7 +47,7 @@ WHERE deptno = 10 or comm is not null or sal <= 2000 and deptno = 20
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["deptno"].eq(10) | !t["comm"].is_null() | t["sal"].leq(2000) & t["deptno"].eq(20))
+    .filter(col("deptno").eq(10) | !col("comm").is_null() | col("sal").leq(2000) & col("deptno").eq(20))
 ```
 
 ### 1.4 Retrieving a subset of columns from a table
@@ -60,7 +60,13 @@ FROM emp
 ```rust
 reader
     .table("emp")
-    .select(|t| [t["ename"], t["deptno"], t["sal"]]) // generic `select<COL_NUM>`
+    .select(() << col("ename") << col("deptno") << col("sal")) // piping
+```
+
+```rust
+reader
+    .table("emp")
+    .select(multi![col("ename"), col("deptno"), col("sal")]) // macro
 ```
 
 ### 1.5 Providing meaningful names for columns
@@ -73,7 +79,7 @@ FROM emp
 ```rust
 reader
     .table("emp")
-    .select(|t| [t["sal"].as("salary"), t["comm"].as("commission")])
+    .select(() << col("sal").alias("salary") << col("comm").alias("commission"))
 ```
 
 ### 1.6 Referencing an aliased column in the WHERE clause
@@ -90,9 +96,9 @@ WHERE salary < 5000
 ```rust
 reader
     .table("emp")
-    .select(|t| [t["sal"].as("salary"), t["comm"].as("commission")])
-    .filter(|t| t["salary"].le(5000))
-    .select_all() // it is required to select again to have the correct builder state
+    .select(col("sal").alias("salary"), col("comm").alias("commission"))
+    .filter(col("salary").le(5000))
+    .select_all()
 ```
 
 ### 1.7 Concatenating column values
@@ -103,14 +109,11 @@ FROM emp
 WHERE deptno=10
 ```
 
-TODO: Ensure that we want `+` to signify string concatonation
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["deptno"].eq(10))
-    .select(|t| {
-        [(t["ename"] + " works as a " + t["job"]).as("msg")]
-    })
+    .filter(col("deptno").eq(10))
+    .select_one((col("ename") + " works as a " + col("job")).alias("msg"))
 ```
 
 ### 1.8 Using conditional logic in a SELECT statement
@@ -130,15 +133,14 @@ FROM emp
 ```rust
 reader
     .table("emp")
-    .select(|t| {
+    .select(
         let status = case!{
-            t["sal"].leq(2000) => "underpaid",
-            t["sal"].geq(4000) => "overpaid",
+            col("sal").leq(2000) => "underpaid",
+            col("sal").geq(4000) => "overpaid",
             _ => "ok"
         };
-
-        [t["ename"], t["sal"], status]
-    })
+        () << col("ename") << col("sal") << status
+    )
 ```
 
 ### 1.9 Limiting the number of rows returned
@@ -165,9 +167,9 @@ LIMIT 5
 ```rust
 reader
     .table("emp")
-    .order_by(|t| random())
+    .order_by(random())
     .limit(5)
-    .select(|t| [t["ename"], t["job"]])
+    .select(() << col("ename") << col("job"))
 ```
 
 ### 1.11 Finding NULL values
@@ -181,7 +183,7 @@ WHERE comm IS NULL
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["comm"].is_null())
+    .filter(col("comm").is_null())
     .select_all()
 ```
 
@@ -195,7 +197,7 @@ FROM emp
 ```rust
 reader
     .table("emp")
-    .select(|t| t["comm"].coalesce(0))
+    .select(col("comm").coalesce(0))
 ```
 
 ### 1.13 Searching for patterns
@@ -209,7 +211,7 @@ WHERE deptno in (10,20)
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["deptno"].in([10, 20])) // `col.in()` takes in an `IntoIterator`
+    .filter(col("deptno").in([10, 20])) // `col.in()` takes in an `IntoIterator`
 ```
 
 ## 2 Sorting Query Results
@@ -226,9 +228,9 @@ ORDER BY sal ASC
 ```rust
 reader
     .table("emp")
-    .filter(|t| t["deptno"].eq(10))
-    .sort(|t| t["sal"]) // .sort(|t| [t["sal"], !t["empno"]]) 
-    .select(|t| [ t["ename"], t["job"], t["sal"] ])
+    .filter(col("deptno").eq(10))
+    .sort(col("sal").asc())
+    .select(() << col("ename") << col("job") << col("sal"))
 ```
 
 ### 2.2 Sorting multiple fields
@@ -242,8 +244,8 @@ ORDER BY deptno, sal DESC
 ```rust
 reader
     .table("emp")
-    .sort(|t| (t["depno"], !t["sal"]))
-    .select(|t| (t["ename"], t["job"], t["sal"]))
+    .sort(() << col("depno").asc() << col("sal").desc())
+    .select(() << col("ename") << col("job") << col("sal"))
 ```
 
 ### 2.3 Sorting by substrings
@@ -258,8 +260,8 @@ ORDER BY SUBSTR(job, LENGTH(job) - 1)
 ```rust
 reader
     .table("emp")
-    .sort(|t| t["job"].substr(t["job"].len() - 1))
-    .select(|t| (t["ename"], t["job"], t["sal"]))
+    .sort(col("job").substr(col("job").len() - 1))
+    .select(() << col("ename") << col("job") << col("sal"))
 ```
 
 ### 2.4 Sorting mixed alphanumeric data
@@ -286,21 +288,17 @@ ORDER BY replace(translate(data,'0123456789','##########'),'#','')
 ```rust
 let view = reader
     .table("emp")
-    .select(|t| (t["ename"] + " " + t["deptno"]).as("data"))
+    .select_one((col("ename") + " " + col("deptno")).alias("data"))
     .as("V");
 
 let deptno_order = reader
     .table("V")
-    .sort(|t| {
-        t["data"].keep("0123456789") // some functions are wrappers for common SQL operations
-    })
+    .sort(col("data").keep("0123456789")) // some functions are wrappers for common SQL operations
     .select_all();
 
 let ename_order = reader
     .table("V")
-    .sort(|t| {
-        t["data"].remove("0123456789") // ^
-    })
+    .sort(col("data").remove("0123456789")) // ^
     .select_all();
 ```
 
