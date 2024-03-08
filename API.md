@@ -317,12 +317,14 @@ ORDER BY is_null DESC, comm
 ```rust
 reader
     .table("emp")
-    .column("is_null", |t| case! {
-        t["comm"].is_null() => 0,
-        _ => 1,
-    })
-    .sort(|t| (!t["is_null"], t["comm"]))
-    .select(|t| (t["ename"], t["sal"], t["comm"]))
+    .column(
+        case! {
+            col("comm").is_null() => 0,
+            _ => 1,
+        }.alias("is_null")
+    )
+    .sort(() << col("is_null").desc() << col("comm").asc()))
+    .select(() << col("ename") << col("sal") << col("comm"))
 ```
 
 ### 2.6 Sorting on a data-dependent key
@@ -336,9 +338,11 @@ ORDER BY CASE WHEN job = 'SALESMAN' THEN comm ELSE sal END
 ```rust
 reader
     .table("emp")
-    .sort(|t| case!{
-        t["job"].eq("SALESMAN") => t["comm"],
-        _ => t["sal"],
-    })
-    .select(|t| (t["ename"], t["sal"], t["job"], t["comm"]))
+    .sort(
+        case!{
+            col("job").eq("SALESMAN") => col("comm"),
+            _ => col("sal"),
+        }.asc()
+    )
+    .select(() << col("ename") << col("sal") << col("job") << col("comm"))
 ```
